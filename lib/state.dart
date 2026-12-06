@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'media.dart';
 
 final app = AppState();
+
+const _widget = MethodChannel('pulse/widget');
 
 const accents = {'Lime': Color(0xFFC6F432), 'Pink': Color(0xFFFF4FA3), 'Cyan': Color(0xFF3DDCFF), 'Amber': Color(0xFFFFB224)};
 
@@ -61,8 +64,61 @@ class AppState extends ChangeNotifier {
     player.currentIndexStream.listen((_) => notifyListeners());
     player.playingStream.listen((_) => notifyListeners());
     player.loopModeStream.listen((_) => notifyListeners());
-    if (onboarded) await scan();
+    if (onboarded) {
+      await scan();
+      await _restore();
+    }
+    // Attached after the restore so the empty startup queue never overwrites the saved one.
+    player.sequenceStream.listen((seq) => _p.setStringList('queue', [for (final x in seq) (x.tag as MediaItem).id]));
+    player.currentIndexStream.listen((_) {
+      if (current case final s?) _p.setString('current', '${s.id}');
+      _p.setInt('position', player.position.inMilliseconds);
+      _pushWidget();
+    });
+    player.playingStream.listen((on) {
+      if (!on) _p.setInt('position', player.position.inMilliseconds);
+      _pushWidget();
+    });
+    // Set last: widget taps that started the app wait in Flutter's channel buffer until now.
+    _widget.setMethodCallHandler((call) async => _widgetAction(call.method));
   }
+
+  /// Reloads the last queue (paused) so the widget and mini player resume where you left off.
+  Future<void> _restore() async {
+    final byId = {for (final s in songs) '${s.id}': s};
+    final list = [for (final id in _p.getStringList('queue') ?? <String>[]) ?byId[id]];
+    if (list.isEmpty) return;
+    final i = list.indexWhere((s) => '${s.id}' == _p.getString('current'));
+    queue = list;
+    try {
+      await player.setAudioSources(
+        list.map(_source).toList(),
+        initialIndex: max(i, 0),
+        initialPosition: i < 0 ? Duration.zero : Duration(milliseconds: _p.getInt('position') ?? 0),
+      );
+    } catch (_) {
+      queue = [];
+    }
+  }
+
+  void _widgetAction(String action) {
+    if (queue.isEmpty) {
+      if (action == 'toggle') playList(songs, shuffle: true);
+    } else if (action == 'prev') {
+      previous();
+    } else if (action == 'next') {
+      player.seekToNext();
+    } else {
+      togglePlay();
+    }
+  }
+
+  void _pushWidget() => _widget.invokeMethod('update', {
+    'title': current?.title,
+    'artist': current?.artist,
+    'playing': player.playing,
+    'accent': accent.toARGB32().toSigned(32),
+  }).ignore();
 
   // ---------- library ----------
 
@@ -98,7 +154,7 @@ class AppState extends ChangeNotifier {
       }
       lastScan = DateTime.now();
       _p.setInt('lastScan', lastScan!.millisecondsSinceEpoch);
-      Permission.notification.request(); // for the playback notification; optional
+      Permission.notification.request().ignore(); // for the playback notification; optional, fails headless
     }
     scanning = false;
     loaded = true;
@@ -107,6 +163,8 @@ class AppState extends ChangeNotifier {
 
   Future<bool> _requestAudio() async {
     // READ_MEDIA_AUDIO on Android 13+, READ_EXTERNAL_STORAGE below.
+    // Check first: request() needs an activity, and the widget can start the app without one.
+    if (await Permission.audio.isGranted || await Permission.storage.isGranted) return true;
     final a = await Permission.audio.request();
     if (a.isGranted) return true;
     return (await Permission.storage.request()).isGranted;
@@ -168,7 +226,10 @@ class AppState extends ChangeNotifier {
   void setSkipShort(bool v) => _set(() => skipShort = v, () => _p.setBool('skipShort', v));
   void setGapless(bool v) => _set(() => gapless = v, () => _p.setBool('gapless', v));
   void setCrossfade(int v) => _set(() => crossfade = v, () => _p.setInt('crossfade', v));
-  void setAccent(Color c) => _set(() => accent = c, () => _p.setInt('accent', c.toARGB32()));
+  void setAccent(Color c) => _set(() => accent = c, () {
+    _p.setInt('accent', c.toARGB32());
+    _pushWidget();
+  });
   void setEq(bool v) => _set(() => eq.setEnabled(v), () => _p.setBool('eq', v));
 
   void _set(void Function() change, void Function() persist) {

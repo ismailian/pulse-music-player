@@ -1,3 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ic_stat_pulse is only referenced by name from Dart; keep it from resource shrinking. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/ic_stat_pulse"/>
+<!-- These drawables are only looked up by name at runtime (notification icon + audio_service's
+     media buttons), so resource shrinking would strip them and the notification shows no buttons. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_pulse,@drawable/audio_service_*" />
