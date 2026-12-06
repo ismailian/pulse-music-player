@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification icon: same rings, white on transparent (Android tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54,30a24,24 0 1,1 0,48a24,24 0 1,1 0,-48 M54,43a11,11 0 1,1 0,22a11,11 0 1,1 0,-22"
+        android:strokeColor="#FFFFFF" android:strokeWidth="9" android:fillColor="#00000000"/>
+</vector>
