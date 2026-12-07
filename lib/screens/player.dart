@@ -193,28 +193,11 @@ class QueueScreen extends StatelessWidget {
   const QueueScreen({super.key});
 
   Future<void> _save(BuildContext context) async {
-    final ctl = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: surface,
-        title: Text('Save as playlist', style: grotesk(20, ls: 0)),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Playlist name'),
-          onSubmitted: (v) => Navigator.pop(c, v),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(c, ctl.text), child: const Text('Save')),
-        ],
-      ),
-    );
-    if (name == null || name.trim().isEmpty) return;
-    app.savePlaylist(name.trim(), app.queue);
+    final name = await askPlaylistName(context, 'Save as playlist');
+    if (name == null) return;
+    app.savePlaylist(name, [for (final s in app.queue) s.id]);
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved “${name.trim()}”')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved “$name”')));
     }
   }
 

@@ -2,10 +2,16 @@ package com.pulse.music
 
 import android.content.ContentUris
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.util.Size
+import java.io.ByteArrayOutputStream
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -21,6 +27,13 @@ fun registerChannels(engine: FlutterEngine, context: Context) {
                 } catch (e: Exception) {
                     main.post { result.error("query", e.message, null) }
                 }
+            }.start()
+        } else if (call.method == "art") {
+            val uri = Uri.parse(call.argument<String>("uri"))
+            val size = call.argument<Int>("size") ?: 256
+            Thread {
+                val bytes = try { loadArt(context, uri, size) } catch (e: Exception) { null }
+                main.post { result.success(bytes) }
             }.start()
         } else result.notImplemented()
     }
@@ -68,4 +81,25 @@ private fun querySongs(context: Context): List<Map<String, Any?>> {
         }
     }
     return out
+}
+
+/** Embedded cover as JPEG bytes, or null when the file has none. */
+private fun loadArt(context: Context, uri: Uri, size: Int): ByteArray? {
+    val bmp: Bitmap = if (Build.VERSION.SDK_INT >= 29) {
+        context.contentResolver.loadThumbnail(uri, Size(size, size), null)
+    } else {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(context, uri)
+            val pic = r.embeddedPicture ?: return null
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(pic, 0, pic.size, opts)
+            opts.inSampleSize = maxOf(1, minOf(opts.outWidth, opts.outHeight) / size)
+            opts.inJustDecodeBounds = false
+            BitmapFactory.decodeByteArray(pic, 0, pic.size, opts) ?: return null
+        } finally {
+            r.release()
+        }
+    }
+    return ByteArrayOutputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it); it.toByteArray() }
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../media.dart';
 import '../state.dart';
 import '../ui.dart';
+import 'pick.dart';
 import 'player.dart';
 
 const libraryTabs = ['Songs', 'Albums', 'Artists', 'Playlists', 'Folders'];
@@ -122,7 +123,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ArtTile(c.title, color: c.songs.any((s) => s.id == app.current?.id) ? app.accent : null),
+                    ArtTile(c.title, uri: c.songs.first.uri, color: c.songs.any((s) => s.id == app.current?.id) ? app.accent : null),
                     const SizedBox(height: 8),
                     Text(
                       c.title,
@@ -175,17 +176,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
       3 => app.playlistCollections,
       _ => app.group(Kind.folder),
     };
+    final add = Pill('New playlist', icon: Icons.add, color: surface2, fg: Colors.white, height: 48, onTap: () => newPlaylist(context));
     if (list.isEmpty && tab == 3) {
       return [
+        add,
         const SizedBox(height: 32),
         Text(
-          'No playlists yet.\nLike songs or save your queue as a playlist.',
+          'No playlists yet.\nCreate one, like songs, or save your queue.',
           textAlign: TextAlign.center,
           style: inter(15, color: muted, height: 1.5),
         ),
       ];
     }
     return [
+      if (tab == 3) ...[add, const SizedBox(height: 8)],
       Expanded(
         child: ListView(
           padding: const EdgeInsets.only(bottom: 12),
@@ -206,7 +210,9 @@ class CollectionScreen extends StatelessWidget {
     body: ListenableBuilder(
       listenable: app,
       builder: (context, _) {
-        final songs = c.songs;
+        // Playlists are re-read so edits show up while this screen is open.
+        final mine = c.kind == Kind.playlist && app.playlists.containsKey(c.title);
+        final songs = mine ? app.playlistCollections.firstWhere((p) => p.title == c.title, orElse: () => c).songs : c.songs;
         final mins = (songs.fold<int>(0, (a, s) => a + s.duration) / 60000).round();
         final genre = songs.map((s) => s.genre).firstWhere((g) => g.isNotEmpty, orElse: () => '');
         final year = songs.map((s) => s.year).firstWhere((y) => y > 0, orElse: () => 0);
@@ -234,6 +240,8 @@ class CollectionScreen extends StatelessWidget {
                       for (final s in songs) {
                         app.addToQueue(s);
                       }
+                    } else if (v == 'edit') {
+                      editPlaylist(context, c.title);
                     } else {
                       app.deletePlaylist(c.title);
                       Navigator.pop(context);
@@ -241,6 +249,7 @@ class CollectionScreen extends StatelessWidget {
                   },
                   itemBuilder: (_) => [
                     const PopupMenuItem(value: 'queue', child: Text('Add all to queue')),
+                    if (mine) const PopupMenuItem(value: 'edit', child: Text('Edit songs')),
                     if (c.kind == Kind.playlist) const PopupMenuItem(value: 'delete', child: Text('Delete playlist')),
                   ],
                   child: const RoundButton(label: 'More options', onTap: null, child: Icon(Icons.more_horiz, size: 22)),

@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -141,17 +142,39 @@ class Pill extends StatelessWidget {
   );
 }
 
-/// Generated cover: colored tile with the design's geometric marks (rings, slab, peak).
+/// Song's embedded cover, or [fallback] while loading / when it has none.
+class Cover extends StatelessWidget {
+  final String? uri;
+  final double size;
+  final Widget fallback;
+  const Cover(this.uri, {super.key, required this.size, required this.fallback});
+
+  @override
+  Widget build(BuildContext context) => uri == null
+      ? fallback
+      : FutureBuilder<Uint8List?>(
+          future: loadArt(uri!),
+          builder: (_, snap) =>
+              snap.data == null ? fallback : Image.memory(snap.data!, width: size, height: size, fit: BoxFit.cover, gaplessPlayback: true),
+        );
+}
+
+/// Cover of [uri] if it has one, else a generated tile with the design's geometric marks (rings, slab, peak).
 class ArtTile extends StatelessWidget {
   final String seed;
+  final String? uri;
   final double size, radius;
   final Color? color;
-  const ArtTile(this.seed, {super.key, this.size = 108, this.radius = 18, this.color});
+  const ArtTile(this.seed, {super.key, this.uri, this.size = 108, this.radius = 18, this.color});
 
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(radius),
-    child: CustomPaint(size: Size.square(size), painter: _Marks(color ?? colorFor(seed), stableHash(seed) ~/ palette.length % 3)),
+    child: Cover(
+      uri,
+      size: size,
+      fallback: CustomPaint(size: Size.square(size), painter: _Marks(color ?? colorFor(seed), stableHash(seed) ~/ palette.length % 3)),
+    ),
   );
 }
 
@@ -271,10 +294,13 @@ class SongRow extends StatelessWidget {
         child: Row(
           spacing: 12,
           children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(color: playing ? app.accent : colorFor(song.album), borderRadius: BorderRadius.circular(10)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Cover(
+                song.uri,
+                size: 42,
+                fallback: Container(width: 42, height: 42, color: playing ? app.accent : colorFor(song.album)),
+              ),
             ),
             Expanded(
               child: Column(
@@ -308,6 +334,28 @@ class SongRow extends StatelessWidget {
   }
 }
 
+Future<String?> askPlaylistName(BuildContext context, String title) async {
+  final ctl = TextEditingController();
+  final name = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      backgroundColor: surface,
+      title: Text(title, style: grotesk(20, ls: 0)),
+      content: TextField(
+        controller: ctl,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: 'Playlist name'),
+        onSubmitted: (v) => Navigator.pop(c, v),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(c, ctl.text), child: const Text('Save')),
+      ],
+    ),
+  );
+  return name == null || name.trim().isEmpty ? null : name.trim();
+}
+
 void queueSong(BuildContext context, Song s) {
   app.addToQueue(s);
   ScaffoldMessenger.of(context)
@@ -329,7 +377,7 @@ class CollectionRow extends StatelessWidget {
       child: Row(
         spacing: 12,
         children: [
-          ArtTile(c.title, size: 48, radius: 12),
+          ArtTile(c.title, uri: c.songs.firstOrNull?.uri, size: 48, radius: 12),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,

@@ -33,6 +33,13 @@ Future<List<Song>> querySongs() async {
   return raw.map(Song.fromMap).toList();
 }
 
+// shortcut: unbounded in-memory cache (~10-20 KB per cover); add an LRU if huge libraries run out of memory.
+final _art = <String, Future<Uint8List?>>{};
+
+/// Embedded cover art (JPEG bytes), loaded once per uri; null when the file has none.
+Future<Uint8List?> loadArt(String uri) =>
+    _art[uri] ??= _channel.invokeMethod<Uint8List>('art', {'uri': uri, 'size': 256}).catchError((_) => null);
+
 /// "/storage/emulated/0/Music/Artist/x.mp3" -> "Music"; files at the storage root -> "Internal storage".
 String topFolder(String path) {
   final m = RegExp(r'^/storage/(?:emulated/\d+|[^/]+)/(.*)$').firstMatch(path);

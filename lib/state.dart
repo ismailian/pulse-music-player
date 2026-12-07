@@ -256,8 +256,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void savePlaylist(String name, List<Song> list) {
-    playlists[name] = list.map((s) => s.id).toList();
+  void savePlaylist(String name, List<int> ids) {
+    playlists[name] = ids;
     _savePlaylists();
   }
 
